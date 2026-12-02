@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.h5ad
+*.h5
+data/
+outputs/
+evidence/private/
+.pytest_cache/
+

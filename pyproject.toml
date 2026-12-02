@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grine1-virtual-embryo-t2"
+version = "0.1.0"
+description = "CPU baseline for joint spatial-temporal prediction in the Virtual Embryo Challenge Task 2"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = {text = "MIT"}
+dependencies = [
+  "numpy>=1.24,<2.3",
+  "scipy>=1.10",
+  "pandas>=2.0",
+  "anndata>=0.10",
+]
+
+[project.optional-dependencies]
+score = ["veckit"]
+
+[project.scripts]
+grine1-predict = "grine1.predict:main"
+grine1-synthetic = "grine1.synthetic:main"
+grine1-score = "grine1.score:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
