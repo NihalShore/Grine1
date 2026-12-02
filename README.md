@@ -68,6 +68,21 @@ grine1-score --setting embryo `
 
 For heart use `--setting heart`. `veckit` calls are made one at a time; each run records the selected seed in its output when `--output result.json` is provided.
 
+## Sequential local parameter search
+
+`grine1-search` checks three explicit parameter candidates across the seeds `0, 1, 2`, scores each prediction serially with `veckit`, converts raw metrics using the official validation-board anchors and weights, and selects the candidate with the highest `mean score - 0.5 × sample standard deviation`. It also records group scores and the Pareto frontier. This requires an authorized local validation target; the published anchors are only for validation boards, and the script cannot estimate a hidden-test score.
+
+```powershell
+grine1-search --board embryo_val_interp --setting embryo `
+  --earlier data/E7.25.h5ad --earlier-time 7.25 `
+  --later data/E8.0.h5ad --later-time 8.0 `
+  --target-time 7.5 --genes panels/T2__embryo__val_interp.genes.txt `
+  --target data/E7.5_local_validation.h5ad --reference data/E7.25.h5ad `
+  --output-dir search-output
+```
+
+The output directory contains the selected `best_prediction.h5ad`, per-run `.h5ad` files, a JSONL `trajectory.jsonl`, and a `manifest.json` with the run configuration and SHA-256 hashes. The tool does not upload data or predictions.
+
 ## Model and output contract
 
 - Model name stored in `.uns["model"]`: `Grine1`.

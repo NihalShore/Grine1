@@ -23,6 +23,7 @@ score = ["veckit"]
 grine1-predict = "grine1.predict:main"
 grine1-synthetic = "grine1.synthetic:main"
 grine1-score = "grine1.score:main"
+grine1-search = "grine1.search:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
