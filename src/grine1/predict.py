@@ -72,8 +72,10 @@ def main() -> None:
         model=MODEL_NAME,
         setting=args.setting,
         target_time=args.target_time,
+        max_cells=args.max_cells,
+        selection_seed=args.seed,
     )
-    print(f"Wrote {len(expression):,} cells x {len(genes)} genes to {args.output}")
+    print(f"Wrote {min(len(expression), args.max_cells):,} cells x {len(genes)} genes to {args.output}")
 
 
 if __name__ == "__main__":
