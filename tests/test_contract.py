@@ -19,6 +19,7 @@ from grine1.synthetic import make_fixture
 def test_prediction_writer_caps_cells_deterministically_and_preserves_alignment(tmp_path):
     genes = ("g1", "g2", "g3")
     expression = np.arange(24, dtype=np.float32).reshape(8, 3) / 10.0
+    expression[:, 0] = np.arange(8, dtype=np.float32) / 10.0
     coordinates = np.column_stack(
         (np.arange(8), np.arange(8) * 2, np.arange(8) * -1)
     ).astype(np.float32)
