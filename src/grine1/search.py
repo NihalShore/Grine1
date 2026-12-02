@@ -142,6 +142,8 @@ def main() -> None:
     args = build_parser().parse_args()
     if len(args.geometry_weights) != len(args.entropies) or len(args.geometry_weights) != len(args.dampings):
         raise SystemExit("geometry weights, entropies, and dampings must have matching lengths")
+    if args.max_cells < 2:
+        raise SystemExit("--max-cells must be at least two")
     if len(args.seeds) < 2:
         raise SystemExit("Use at least two seeds to estimate score variability")
     if len(args.seeds) != len(set(args.seeds)) or any(seed < 0 for seed in args.seeds):
@@ -184,6 +186,7 @@ def main() -> None:
             model="copy_last",
             setting=args.board,
             target_time=args.target_time,
+            max_cells=args.max_cells,
         )
         result = veckit_score(
             task="T2",
@@ -237,6 +240,7 @@ def main() -> None:
                 model=MODEL_NAME,
                 setting=args.board,
                 target_time=args.target_time,
+                max_cells=args.max_cells,
             )
             result = veckit_score(
                 task="T2",
@@ -267,8 +271,8 @@ def main() -> None:
             run_counter += 1
             print(f"candidate={candidate_id} seed={seed} score={score:.3f}")
 
-    # Keep every later-stage cell and tune a single global residual gate. This
-    # directly tests whether a conservative change beats both copy_last and OT.
+    # Keep the later-stage population and tune a single global residual gate.
+    # save_prediction applies the same deterministic cell cap to every candidate.
     residual_start = len(args.geometry_weights)
     for candidate_id, strength in enumerate(args.residual_strengths, start=residual_start):
         per_candidate[candidate_id] = []
@@ -289,6 +293,7 @@ def main() -> None:
                 model=MODEL_NAME,
                 setting=args.board,
                 target_time=args.target_time,
+                max_cells=args.max_cells,
             )
             result = veckit_score(
                 task="T2",

@@ -1,6 +1,6 @@
 # Grine1 Task 2: synthetic screening results
 
-**Historical result:** these figures are from the earlier independent-PCA, sampled-OT solver. The current solver now uses a shared pooled basis and one-to-one assignment, and also includes a separate copy-last-anchored residual candidate. These historical figures must not be presented as evaluation of the current code.
+**Historical result:** these figures are from the earlier independent-PCA, sampled-OT solver. The current solver uses a shared pooled expression basis and deterministic soft-coupling barycenters by default; one-to-one assignment is retained only as an ablation, and a separate copy-last-anchored residual candidate is available. These historical figures must not be presented as evaluation of the current code.
 
 Run in the saved Colab notebook `Grine1 Task2 Synthetic Benchmark.ipynb` using 4 seeds, 180 cells, and 32 genes. The run compared the GitHub Grine1 predictor with `copy_last` on a stationary null and a smooth synthetic transition.
 

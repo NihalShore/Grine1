@@ -214,8 +214,12 @@ def predict(
         later_ids = later_sample[ii]
         early_xyz_all = _prepare_coordinates(earlier.coordinates, config.z_spacing)[earlier_sample]
         early_log_all = earlier.expression[earlier_sample].astype(np.float64)
+        early_counts_all = np.expm1(np.maximum(early_log_all, 0.0))
+        early_counts = _row_barycenters(coupling, early_counts_all)
         early_xyz = _row_barycenters(coupling, early_xyz_all)
-        early_log = _row_barycenters(coupling, early_log_all)
+        # Average on the count simplex: averaging log values first changes
+        # per-cell library size after expm1 and biases the interpolation.
+        early_log = np.log1p(np.maximum(early_counts, 0.0))
     elif config.pairing_method == "assignment":
         ii, jj = _pair_assignment(coupling)
         later_ids = later_sample[ii]

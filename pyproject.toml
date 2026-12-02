@@ -18,6 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 score = ["veckit"]
+test = ["pytest>=8,<9"]
 
 [project.scripts]
 grine1-predict = "grine1.predict:main"

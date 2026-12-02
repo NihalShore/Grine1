@@ -19,6 +19,17 @@ pip install -e ".[score]"
 
 The required stack is NumPy, SciPy, pandas, and AnnData. The Sinkhorn updates run in stable log space with SciPy. `veckit` is optional and is only needed for local scoring.
 
+## Tests
+
+Install the test extra and run the contract and solver tests:
+
+```powershell
+pip install -e ".[test]"
+pytest -q
+```
+
+The writer applies deterministic uniform subsampling without replacement when a prediction exceeds `--max-cells`. This applies to joint OT, global-residual, and `copy_last` search artifacts; expression rows and spatial coordinates stay aligned, and the selection metadata is recorded in `.uns`.
+
 ## Data-free synthetic run
 
 ```powershell

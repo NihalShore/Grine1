@@ -86,8 +86,10 @@ def save_prediction(
     model: str,
     setting: str,
     target_time: float,
+    max_cells: int | None = None,
+    selection_seed: int = 17,
 ) -> None:
-    """Write the scorer-facing .h5ad with exactly the expression and spatial channels."""
+    """Write a scorer-facing .h5ad, uniformly sub-sampling above the requested cap."""
     try:
         import anndata as ad
         import pandas as pd
@@ -105,6 +107,17 @@ def save_prediction(
         raise ValueError("Prediction expression must be finite and non-negative")
     if not np.isfinite(coordinates).all():
         raise ValueError("Prediction coordinates must be finite")
+
+    source_n_obs = int(expression.shape[0])
+    if max_cells is not None:
+        if isinstance(max_cells, bool) or not isinstance(max_cells, (int, np.integer)) or max_cells < 2:
+            raise ValueError("max_cells must be an integer of at least two")
+        if source_n_obs > max_cells:
+            rng = np.random.default_rng(selection_seed)
+            selected = np.sort(rng.choice(source_n_obs, size=max_cells, replace=False))
+            expression = expression[selected]
+            coordinates = coordinates[selected]
+
     obs = {"cell_id": [f"{model}_{i:06d}" for i in range(len(expression))]}
     adata = ad.AnnData(
         X=sparse.csr_matrix(expression),
@@ -115,6 +128,10 @@ def save_prediction(
     adata.uns["model"] = model
     adata.uns["setting"] = setting
     adata.uns["target_time"] = float(target_time)
+    adata.uns["source_n_obs"] = source_n_obs
+    adata.uns["selected_n_obs"] = int(expression.shape[0])
+    if source_n_obs > expression.shape[0]:
+        adata.uns["cell_selection"] = f"uniform_without_replacement_seed_{int(selection_seed)}"
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     adata.write_h5ad(path, compression="gzip")
 
