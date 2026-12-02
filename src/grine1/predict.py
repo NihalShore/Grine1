@@ -6,7 +6,7 @@ import argparse
 
 from . import MODEL_NAME
 from .data import load_stage, read_gene_panel, save_prediction
-from .solver import SolverConfig, predict
+from .solver import SolverConfig, predict, predict_global_residual
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,6 +22,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-cells", type=int, default=1500)
     parser.add_argument("--geometry-weight", type=float, default=0.65)
     parser.add_argument("--entropy", type=float, default=0.05)
+    parser.add_argument("--method", choices=("joint_ot", "global_residual"), default="joint_ot")
+    parser.add_argument("--residual-strength", type=float, default=0.0, help="Global-residual gate in [0, 1]")
     parser.add_argument("--z-spacing", type=float, default=14.0, help="Target section spacing; use 0 to disable rescaling")
     parser.add_argument("--extrapolation-damping", type=float, default=0.25)
     parser.add_argument("--seed", type=int, default=17)
@@ -45,14 +47,23 @@ def main() -> None:
         extrapolation_damping=args.extrapolation_damping,
         seed=args.seed,
     )
-    expression, coordinates = predict(
-        earlier,
-        later,
-        args.target_time,
-        config=config,
-        max_cells=args.max_cells,
-        extrapolate=args.extrapolate,
-    )
+    if args.method == "global_residual":
+        expression, coordinates = predict_global_residual(
+            earlier,
+            later,
+            args.target_time,
+            strength=args.residual_strength,
+            z_spacing=config.z_spacing,
+        )
+    else:
+        expression, coordinates = predict(
+            earlier,
+            later,
+            args.target_time,
+            config=config,
+            max_cells=args.max_cells,
+            extrapolate=args.extrapolate,
+        )
     save_prediction(
         args.output,
         expression,

@@ -19,6 +19,7 @@ class SolverConfig:
     z_spacing: float | None = 14.0
     extrapolation_damping: float = 0.25
     seed: int = 17
+    pairing_method: str = "barycentric"
 
 
 def _right_handed_pca(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -44,16 +45,42 @@ def _prepare_coordinates(points: np.ndarray, z_spacing: float | None) -> np.ndar
     return canonical
 
 
-def _expression_embedding(log_expression: np.ndarray, components: int) -> np.ndarray:
-    """Low-rank embedding used only in the matching cost, not the output."""
-    counts = np.expm1(np.maximum(log_expression.astype(np.float64), 0.0))
-    counts = np.log1p(counts)
-    counts -= counts.mean(axis=0, keepdims=True)
-    k = max(1, min(components, counts.shape[0] - 1, counts.shape[1]))
-    u, s, _ = np.linalg.svd(counts, full_matrices=False)
-    embedding = u[:, :k] * s[:k]
-    scale = np.sqrt(np.mean(np.sum(embedding * embedding, axis=1))) + 1e-8
-    return embedding / scale
+def _joint_expression_embeddings(
+    source_log: np.ndarray,
+    target_log: np.ndarray,
+    components: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Project both stages into one shared, pooled expression basis.
+
+    Fitting separate PCA bases makes component signs and rotations incomparable
+    across embryos. A pooled covariance basis gives the two snapshots the same
+    feature axes while retaining developmental mean shifts for matching.
+    """
+    source = np.maximum(np.asarray(source_log, dtype=np.float64), 0.0)
+    target = np.maximum(np.asarray(target_log, dtype=np.float64), 0.0)
+    pooled_mean = (source.sum(axis=0) + target.sum(axis=0)) / (len(source) + len(target))
+    source = source - pooled_mean
+    target = target - pooled_mean
+
+    variance = (np.square(source).sum(axis=0) + np.square(target).sum(axis=0))
+    variance /= max(1, len(source) + len(target) - 1)
+    positive = variance[variance > 1e-10]
+    variance_floor = float(np.median(positive) * 0.1) if positive.size else 1.0
+    inv_scale = 1.0 / np.sqrt(variance + max(variance_floor, 1e-10))
+    source *= inv_scale
+    target *= inv_scale
+
+    covariance = source.T @ source + target.T @ target
+    eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+    k = max(1, min(components, len(source) + len(target) - 1, source.shape[1]))
+    basis = eigenvectors[:, np.argsort(eigenvalues)[-k:][::-1]]
+    source_embedding = source @ basis
+    target_embedding = target @ basis
+    scale = np.sqrt(
+        (np.square(source_embedding).sum() + np.square(target_embedding).sum())
+        / (len(source) + len(target))
+    ) + 1e-8
+    return source_embedding / scale, target_embedding / scale
 
 
 def _sqdist(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -113,18 +140,13 @@ def _register(
     """Return source coordinates transformed into the target's canonical frame and its OT plan."""
     xs = _prepare_coordinates(source.coordinates, config.z_spacing)
     xt = _prepare_coordinates(target.coordinates, config.z_spacing)
-    es = _expression_embedding(source.expression, config.pca_components)
-    et = _expression_embedding(target.expression, config.pca_components)
-    if len(xs) > max_match_cells:
-        si = np.sort(rng.choice(len(xs), max_match_cells, replace=False))
-    else:
-        si = np.arange(len(xs))
-    if len(xt) > max_match_cells:
-        ti = np.sort(rng.choice(len(xt), max_match_cells, replace=False))
-    else:
-        ti = np.arange(len(xt))
+    match_n = min(len(xs), len(xt), max_match_cells)
+    si = np.sort(rng.choice(len(xs), match_n, replace=False)) if len(xs) > match_n else np.arange(len(xs))
+    ti = np.sort(rng.choice(len(xt), match_n, replace=False)) if len(xt) > match_n else np.arange(len(xt))
     src, dst = xs[si], xt[ti]
-    exp_src, exp_dst = es[si], et[ti]
+    exp_src, exp_dst = _joint_expression_embeddings(
+        source.expression[si], target.expression[ti], config.pca_components
+    )
     rotation = np.eye(3)
     translation = np.zeros(3)
     plan = None
@@ -148,11 +170,20 @@ def _register(
     return xs @ rotation + translation, plan, si, ti
 
 
-def _pair_sample(plan: np.ndarray, count: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
-    flat = np.maximum(plan.ravel(), 0)
-    flat /= flat.sum()
-    selected = rng.choice(flat.size, size=count, replace=True, p=flat)
-    return np.unravel_index(selected, plan.shape)
+def _pair_assignment(plan: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Turn the soft balanced coupling into a one-to-one pairing (ablation only)."""
+    from scipy.optimize import linear_sum_assignment
+
+    costs = -np.log(np.maximum(np.asarray(plan, dtype=np.float64), 1e-300))
+    return linear_sum_assignment(costs)
+
+
+def _row_barycenters(plan: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Return deterministic target summaries under each source row's OT mass."""
+    weights = np.maximum(np.asarray(plan, dtype=np.float64), 0.0)
+    row_mass = weights.sum(axis=1, keepdims=True)
+    weights = weights / np.maximum(row_mass, 1e-15)
+    return weights @ np.asarray(values, dtype=np.float64)
 
 
 def predict(
@@ -176,16 +207,25 @@ def predict(
     later_in_earlier, coupling, later_sample, earlier_sample = _register(
         later, earlier, config, rng, max_match_cells=min(2000, max_cells)
     )
-    n = max_cells
-    ii, jj = _pair_sample(coupling, n, rng)
-    # The coupling indexes the exact subsamples used while constructing its cost.
-    later_ids = later_sample[ii]
-    earlier_ids = earlier_sample[jj]
+    if config.pairing_method == "barycentric":
+        # Keep uncertainty in the coupling rather than forcing each cell to a
+        # single identity. The barycenters are summaries, not lineage claims.
+        ii = np.arange(coupling.shape[0])
+        later_ids = later_sample[ii]
+        early_xyz_all = _prepare_coordinates(earlier.coordinates, config.z_spacing)[earlier_sample]
+        early_log_all = earlier.expression[earlier_sample].astype(np.float64)
+        early_xyz = _row_barycenters(coupling, early_xyz_all)
+        early_log = _row_barycenters(coupling, early_log_all)
+    elif config.pairing_method == "assignment":
+        ii, jj = _pair_assignment(coupling)
+        later_ids = later_sample[ii]
+        early_xyz = _prepare_coordinates(earlier.coordinates, config.z_spacing)[earlier_sample[jj]]
+        early_log = earlier.expression[earlier_sample[jj]].astype(np.float64)
+    else:
+        raise ValueError("pairing_method must be 'barycentric' or 'assignment'")
     # Geometry is expressed in a single reflection-free canonical frame.
-    early_xyz = _prepare_coordinates(earlier.coordinates, config.z_spacing)[earlier_ids]
     late_xyz = later_in_earlier[later_ids]
     late_log = later.expression[later_ids].astype(np.float64)
-    early_log = earlier.expression[earlier_ids].astype(np.float64)
 
     if extrapolate:
         factor = (target_time - later.time) / (later.time - earlier.time)
@@ -206,4 +246,49 @@ def predict(
         counts = (1.0 - alpha) * early_counts + alpha * late_counts
     log_expression = np.log1p(np.maximum(counts, 0.0)).astype(np.float32)
     return log_expression, xyz.astype(np.float32)
+
+
+def predict_global_residual(
+    earlier: Stage,
+    later: Stage,
+    target_time: float,
+    *,
+    strength: float = 0.0,
+    z_spacing: float | None = 14.0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply a gated population-level trend while preserving the later cells.
+
+    The zero-strength path is exactly ``copy_last``. Nonzero strengths apply
+    one frame-invariant log-radius trend to coordinates and one per-gene mean
+    log-expression trend. No cross-embryo cell identities are inferred.
+    """
+    if earlier.genes != later.genes:
+        raise ValueError("Stages must use the same exact ordered gene panel")
+    if later.time <= earlier.time:
+        raise ValueError("Stages must be supplied in strictly increasing time order")
+    if not np.isfinite(target_time):
+        raise ValueError("Target time must be finite")
+    if not np.isfinite(strength) or not 0.0 <= strength <= 1.0:
+        raise ValueError("Residual strength must be finite and between 0 and 1")
+    if strength == 0.0 or target_time == later.time:
+        return later.expression.copy(), later.coordinates.copy()
+
+    def rms_radius(points: np.ndarray) -> float:
+        prepared = _prepare_coordinates(points, z_spacing)
+        centered = prepared - prepared.mean(axis=0, keepdims=True)
+        return float(np.sqrt(np.mean(np.sum(centered * centered, axis=1))) + 1e-8)
+
+    dt_train = later.time - earlier.time
+    radius_rate = np.log(rms_radius(later.coordinates) / rms_radius(earlier.coordinates)) / dt_train
+    target_delta = float(target_time - later.time)
+    scale = float(np.exp(np.clip(strength * radius_rate * target_delta, -20.0, 20.0)))
+    center = later.coordinates.mean(axis=0, keepdims=True)
+    coordinates = center + scale * (later.coordinates - center)
+
+    expression_rate = (later.expression.mean(axis=0) - earlier.expression.mean(axis=0)) / dt_train
+    expression = np.maximum(
+        0.0,
+        later.expression + (strength * target_delta) * expression_rate[None, :],
+    )
+    return expression.astype(np.float32), coordinates.astype(np.float32)
 

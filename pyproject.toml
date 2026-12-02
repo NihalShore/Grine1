@@ -22,6 +22,7 @@ score = ["veckit"]
 [project.scripts]
 grine1-predict = "grine1.predict:main"
 grine1-synthetic = "grine1.synthetic:main"
+grine1-synthetic-benchmark = "grine1.synthetic_benchmark:main"
 grine1-score = "grine1.score:main"
 grine1-search = "grine1.search:main"
 
