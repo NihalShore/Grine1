@@ -139,4 +139,4 @@ def test_global_residual_output_can_be_capped_by_prediction_writer(tmp_path):
     assert result.n_obs == 24
     assert result.n_vars == len(genes)
     assert np.isfinite(result.obsm["spatial_3D"]).all()
-    assert np.min(result.X) >= 0.0
+    assert result.X.data.size == 0 or result.X.data.min() >= 0.0
