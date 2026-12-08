@@ -1,4 +1,4 @@
-# Grine1 — Virtual Embryo Challenge,
+# Grine1, Virtual Embryo Challenge,
 
 Grine1 is a CPU-first Task 2 model for joint prediction of MERFISH expression and 3D cell positions. It registers snapshots with a right-handed PCA initialization, projects both input stages into one shared expression basis, builds a joint expression/geometry cost, solves an entropic optimal-transport coupling, and refines the rigid transform with weighted Kabsch updates. By default, it uses deterministic soft-coupling barycenters for interpolation or extrapolation; this preserves coupling uncertainty and does not claim that OT edges are biological lineages. A hard one-to-one assignment remains available as an explicit ablation with `SolverConfig(pairing_method="assignment")`.
 
