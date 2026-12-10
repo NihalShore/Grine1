@@ -20,7 +20,6 @@ pip install -e ".[score]"
 The required stack is NumPy, SciPy, pandas, and AnnData. The Sinkhorn updates run in stable log space with SciPy. `veckit` is optional and is only needed for local scoring.
 
 ## Tests
-
 Install the test extra and run the contract and solver tests:
 
 ```powershell
