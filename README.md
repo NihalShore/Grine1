@@ -120,10 +120,6 @@ This is an evaluation workflow, not evidence that Grine1 already beats `copy_las
 
 The solver uses balanced OT on subsampled cells to control CPU memory. Balanced OT still assumes equal mass and cannot represent division/death explicitly; barycentric summaries may also smooth cell-state variation. The pairing choice is therefore a model hypothesis to compare on authorized validation, not a validated biological correspondence. Its output is a research baseline, not a validated biological prediction. Validate format and metrics against the appropriate local references before drawing conclusions.
 
-## Scope and evidence
-
-This codebase does not include an autonomous agent runtime, a completed agent trajectory, or a competition submission. For Agent Team claims, preserve the actual prompts, tool trace, harness, and generated artifact hashes from the run; do not reconstruct evidence after the fact. The challenge rules require that any agent-run evidence correspond to the real prediction run.
-
 ## References
 
 - [Challenge Task 2 and splits](https://virtualembryo.ai/challenge/tasks)
