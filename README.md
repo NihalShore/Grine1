@@ -125,4 +125,3 @@ The solver uses balanced OT on subsampled cells to control CPU memory. Balanced 
 - [Challenge Task 2 and splits](https://virtualembryo.ai/challenge/tasks)
 - [Dataset and ordered gene panels](https://virtualembryo.ai/challenge/data)
 - [Challenge rules](https://virtualembryo.ai/challenge/rules)
-
